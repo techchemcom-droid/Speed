@@ -1,0 +1,184 @@
+name: Build APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Create project
+        run: |
+          J=app/src/main/java/com/anwar/speed
+          mkdir -p $J app/src/main/assets app/src/main/res/drawable
+          SRC=index.html
+          [ -f "index (1).html" ] && SRC="index (1).html"
+          cp "$SRC" app/src/main/assets/index.html
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = "SpeedAlarm"
+          include ':app'
+          EOF
+          echo "plugins { id 'com.android.application' version '8.5.2' apply false }" > build.gradle
+          echo "android.useAndroidX=true" > gradle.properties
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' }
+          android {
+            namespace 'com.anwar.speed'
+            compileSdk 34
+            defaultConfig {
+              applicationId 'com.anwar.speed'
+              minSdk 21
+              targetSdk 34
+              versionCode 1
+              versionName '1.0'
+            }
+            compileOptions {
+              sourceCompatibility JavaVersion.VERSION_17
+              targetCompatibility JavaVersion.VERSION_17
+            }
+          }
+          dependencies { implementation 'androidx.webkit:webkit:1.11.0' }
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+            <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+            <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
+            <application android:label="منبه السرعة" android:icon="@drawable/ic" android:theme="@android:style/Theme.Black.NoTitleBar">
+              <activity android:name=".MainActivity" android:exported="true"
+                android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+          cat > app/src/main/res/drawable/ic.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+            android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+            <path android:fillColor="#05070A" android:pathData="M54,4A50,50 0,1 1,53.99,4Z"/>
+            <path android:fillColor="#00000000" android:strokeColor="#3DFF6E" android:strokeWidth="9"
+              android:strokeLineCap="round" android:pathData="M30,80A32,32 0,1 1,78,80"/>
+            <path android:fillColor="#00000000" android:strokeColor="#FFCC00" android:strokeWidth="6"
+              android:strokeLineCap="round" android:pathData="M54,58L70,38"/>
+          </vector>
+          EOF
+          cat > $J/MainActivity.java <<'EOF'
+          package com.anwar.speed;
+
+          import android.Manifest;
+          import android.app.Activity;
+          import android.content.pm.PackageManager;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.speech.tts.TextToSpeech;
+          import android.view.View;
+          import android.view.WindowManager;
+          import android.webkit.GeolocationPermissions;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebResourceResponse;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import androidx.webkit.WebViewAssetLoader;
+          import java.util.Locale;
+
+          public class MainActivity extends Activity {
+            private WebView web;
+            private TextToSpeech tts;
+            private volatile boolean ttsReady = false;
+
+            public class Bridge {
+              @JavascriptInterface
+              public boolean speak(String text) {
+                if (!ttsReady) return false;
+                tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "alert");
+                return true;
+              }
+            }
+
+            @Override
+            protected void onCreate(Bundle b) {
+              super.onCreate(b);
+              getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+              getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN);
+
+              final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
+                  .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+                  .build();
+
+              web = new WebView(this);
+              WebSettings s = web.getSettings();
+              s.setJavaScriptEnabled(true);
+              s.setDomStorageEnabled(true);
+              s.setGeolocationEnabled(true);
+              s.setMediaPlaybackRequiresUserGesture(false);
+
+              web.setWebViewClient(new WebViewClient() {
+                @Override
+                public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                  return loader.shouldInterceptRequest(r.getUrl());
+                }
+              });
+              web.setWebChromeClient(new WebChromeClient() {
+                @Override
+                public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback cb) {
+                  cb.invoke(origin, true, false);
+                }
+              });
+              web.addJavascriptInterface(new Bridge(), "AndroidTTS");
+              setContentView(web);
+
+              tts = new TextToSpeech(this, status -> {
+                if (status == TextToSpeech.SUCCESS) {
+                  int r = tts.setLanguage(new Locale("ar"));
+                  ttsReady = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED;
+                }
+              });
+
+              if (Build.VERSION.SDK_INT >= 23
+                  && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[] {
+                    Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION }, 1);
+              }
+              web.loadUrl("https://appassets.androidplatform.net/assets/index.html");
+            }
+
+            @Override
+            public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+              web.reload();
+            }
+
+            @Override
+            protected void onDestroy() {
+              if (tts != null) tts.shutdown();
+              if (web != null) web.destroy();
+              super.onDestroy();
+            }
+          }
+          EOF
+      - name: Build
+        run: gradle assembleDebug --no-daemon
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk SpeedAlarm.apk
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest SpeedAlarm.apk --title "SpeedAlarm" --notes "Install SpeedAlarm.apk"
