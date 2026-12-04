@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>منبه السرعة</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; background: #000; color: #fff; font-family: Tahoma, Arial, sans-serif; overflow: hidden; user-select: none; }
+  body { display: flex; transition: background .15s; }
+  body.over { animation: flash .6s infinite; }
+  @keyframes flash { 0%,100% { background: #000; } 50% { background: #8b0000; } }
+
+  .main { flex: 1.4; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .speed { font-size: 38vh; font-weight: bold; line-height: 1; color: #3dff6e; font-variant-numeric: tabular-nums; }
+  body.over .speed { color: #fff; }
+  .unit { font-size: 6vh; color: #aaa; margin-top: 1vh; }
+  .gps { font-size: 3.6vh; margin-top: 3vh; color: #888; }
+  .gps.ok { color: #3dff6e; } .gps.bad { color: #ff5a5a; }
+
+  .side { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 3vh; padding: 3vh; border-right: 1px solid #222; }
+  .label { font-size: 4.5vh; color: #aaa; }
+  .limitRow { display: flex; align-items: center; gap: 3vh; }
+  .limit { font-size: 15vh; font-weight: bold; color: #ffcc00; min-width: 2.4em; text-align: center; font-variant-numeric: tabular-nums; }
+  button { border: none; border-radius: 2vh; color: #fff; font-family: inherit; font-weight: bold; cursor: pointer; }
+  button:active { transform: scale(.94); }
+  .pm { width: 13vh; height: 13vh; font-size: 9vh; background: #333; }
+  .row { display: flex; gap: 2vh; width: 100%; }
+  .row button { flex: 1; height: 11vh; font-size: 4.5vh; }
+  #startBtn { background: #1e88e5; }
+  #muteBtn { background: #444; }
+  #muteBtn.muted { background: #c62828; }
+
+  #overlay { position: fixed; inset: 0; background: rgba(0,0,0,.92); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4vh; z-index: 10; text-align: center; padding: 4vh; }
+  #overlay h1 { font-size: 7vh; }
+  #overlay p { font-size: 4vh; color: #bbb; max-width: 90%; line-height: 1.5; }
+  #overlay button { background: #1e88e5; font-size: 6vh; padding: 3vh 8vh; }
+  #err { color: #ff8a80; font-size: 3.6vh; }
+</style>
+</head>
+<body>
+
+<div id="overlay">
+  <h1>منبه السرعة</h1>
+  <p>اضغط «ابدأ» ثم وافق على السماح بالموقع. سيصدر تنبيه صوتي عند تجاوز السرعة التي تحددها.</p>
+  <button id="go">ابدأ</button>
+  <div id="err"></div>
+</div>
+
+<div class="main">
+  <div class="speed" id="speed">0</div>
+  <div class="unit">كم/س</div>
+  <div class="gps" id="gps">بانتظار إشارة GPS…</div>
+</div>
+
+<div class="side">
+  <div class="label">الحد الأقصى</div>
+  <div class="limitRow">
+    <button class="pm" id="minus">−</button>
+    <div class="limit" id="limit">120</div>
+    <button class="pm" id="plus">+</button>
+  </div>
+  <div class="row">
+    <button id="muteBtn">🔊 الصوت</button>
+    <button id="startBtn">⛶ ملء الشاشة</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  var STEP = 5, MIN = 10, MAX = 250;
+  var limit = 120, muted = false, over = false;
+  var audioCtx = null, beepTimer = null, wakeLock = null;
+  var last = null, shown = 0;
+
+  try { var s = parseInt(localStorage.getItem('speedLimit'), 10); if (s >= MIN && s <= MAX) limit = s; } catch (e) {}
+
+  var $ = function (id) { return document.getElementById(id); };
+  var speedEl = $('speed'), limitEl = $('limit'), gpsEl = $('gps');
+  limitEl.textContent = limit;
+
+  function saveLimit() {
+    limitEl.textContent = limit;
+    try { localStorage.setItem('speedLimit', limit); } catch (e) {}
+    check();
+  }
+  $('plus').onclick = function () { limit = Math.min(MAX, limit + STEP); saveLimit(); };
+  $('minus').onclick = function () { limit = Math.max(MIN, limit - STEP); saveLimit(); };
+
+  $('muteBtn').onclick = function () {
+    muted = !muted;
+    this.classList.toggle('muted', muted);
+    this.textContent = muted ? '🔇 صامت' : '🔊 الصوت';
+    if (muted) stopBeep(); else if (over) startBeep();
+  };
+
+  $('startBtn').onclick = function () {
+    var el = document.documentElement;
+    var fs = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (fs) try { fs.call(el); } catch (e) {}
+  };
+
+  function beepOnce() {
+    if (!audioCtx || muted) return;
+    var t = audioCtx.currentTime;
+    for (var i = 0; i < 2; i++) {
+      var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'square'; o.frequency.value = 1400;
+      g.gain.setValueAtTime(0.0001, t + i * 0.22);
+      g.gain.exponentialRampToValueAtTime(0.6, t + i * 0.22 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.22 + 0.16);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(t + i * 0.22); o.stop(t + i * 0.22 + 0.18);
+    }
+  }
+  function startBeep() { if (beepTimer || muted) return; beepOnce(); beepTimer = setInterval(beepOnce, 900); }
+  function stopBeep() { clearInterval(beepTimer); beepTimer = null; }
+
+  function check() {
+    var nowOver = shown > limit;
+    // hysteresis: stop only when 2 km/h below the limit
+    if (over && shown > limit - 2) nowOver = true;
+    if (nowOver !== over) {
+      over = nowOver;
+      document.body.classList.toggle('over', over);
+      if (over) startBeep(); else stopBeep();
+    }
+  }
+
+  function dist(a, b) {
+    var R = 6371000, toR = Math.PI / 180;
+    var dLat = (b.latitude - a.latitude) * toR, dLon = (b.longitude - a.longitude) * toR;
+    var x = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(a.latitude * toR) * Math.cos(b.latitude * toR) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * R * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+  }
+
+  function onPos(p) {
+    var c = p.coords, kmh = null;
+    if (c.speed !== null && !isNaN(c.speed)) {
+      kmh = c.speed * 3.6;
+    } else if (last) {
+      var dt = (p.timestamp - last.timestamp) / 1000;
+      if (dt > 0.5) kmh = dist(last.coords, c) / dt * 3.6;
+    }
+    last = p;
+    if (kmh !== null) {
+      if (kmh < 3) kmh = 0;
+      shown = Math.round(kmh);
+      speedEl.textContent = shown;
+    }
+    var acc = Math.round(c.accuracy || 0);
+    gpsEl.textContent = 'GPS متصل · دقة ' + acc + ' م';
+    gpsEl.className = 'gps ' + (acc && acc <= 30 ? 'ok' : 'bad');
+    check();
+  }
+
+  function onErr(e) {
+    var msg = e.code === 1 ? 'تم رفض إذن الموقع — فعّله من إعدادات Chrome'
+            : e.code === 2 ? 'لا توجد إشارة GPS' : 'انتهت مهلة GPS، جارٍ المحاولة…';
+    gpsEl.textContent = msg; gpsEl.className = 'gps bad';
+    if (e.code === 1) { $('overlay').style.display = 'flex'; $('err').textContent = msg; }
+  }
+
+  function keepAwake() {
+    if ('wakeLock' in navigator) {
+      navigator.wakeLock.request('screen').then(function (w) { wakeLock = w; }).catch(function () {});
+    }
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') keepAwake();
+  });
+
+  $('go').onclick = function () {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+      audioCtx.resume && audioCtx.resume();
+    } catch (e) {}
+    if (!navigator.geolocation) { $('err').textContent = 'المتصفح لا يدعم تحديد الموقع'; return; }
+    navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
+    keepAwake();
+    $('overlay').style.display = 'none';
+  };
+})();
+</script>
+</body>
+</html>
