@@ -41,8 +41,8 @@ jobs:
               applicationId 'com.anwar.speed'
               minSdk 21
               targetSdk 34
-              versionCode 1
-              versionName '1.0'
+              versionCode 2
+              versionName '2.0'
             }
             compileOptions {
               sourceCompatibility JavaVersion.VERSION_17
@@ -82,7 +82,10 @@ jobs:
 
           import android.Manifest;
           import android.app.Activity;
+          import android.content.Context;
           import android.content.pm.PackageManager;
+          import android.media.AudioManager;
+          import android.media.ToneGenerator;
           import android.os.Build;
           import android.os.Bundle;
           import android.speech.tts.TextToSpeech;
@@ -103,8 +106,20 @@ jobs:
             private WebView web;
             private TextToSpeech tts;
             private volatile boolean ttsReady = false;
+            private ToneGenerator tone;
+            private AudioManager am;
 
             public class Bridge {
+              @JavascriptInterface
+              public void beep() {
+                try {
+                  if (am != null) am.requestAudioFocus(null, AudioManager.STREAM_MUSIC,
+                      AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
+                  if (tone == null) tone = new ToneGenerator(AudioManager.STREAM_MUSIC, 100);
+                  tone.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 450);
+                } catch (Exception e) { }
+              }
+
               @JavascriptInterface
               public boolean speak(String text) {
                 if (!ttsReady) return false;
@@ -117,6 +132,8 @@ jobs:
             protected void onCreate(Bundle b) {
               super.onCreate(b);
               getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+              setVolumeControlStream(AudioManager.STREAM_MUSIC);
+              am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
               getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN);
 
               final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
@@ -168,11 +185,18 @@ jobs:
             @Override
             protected void onDestroy() {
               if (tts != null) tts.shutdown();
+              if (tone != null) tone.release();
               if (web != null) web.destroy();
               super.onDestroy();
             }
           }
           EOF
+      - name: Signing key
+        run: |
+          mkdir -p ~/.android
+          echo "$KS" | base64 -d > ~/.android/debug.keystore
+        env:
+          KS: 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
       - name: Build
         run: gradle assembleDebug --no-daemon
       - name: Publish
