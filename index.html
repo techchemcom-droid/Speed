@@ -25,6 +25,41 @@
   .wrap { flex: 1; display: flex; min-height: 0; }
   @media (orientation: portrait) { .wrap { flex-direction: column; } }
 
+
+  /* compass */
+  .compass { position: absolute; top: 1.5vmin; left: 1.5vmin; width: 15vmin; text-align: center; }
+  .compass svg { width: 13vmin; height: 13vmin; display: block; margin: 0 auto; }
+  .cRing { fill: #11161d; stroke: #2a3340; stroke-width: 3; }
+  .cN { fill: #ff5252; font-size: 15px; font-weight: bold; text-anchor: middle; dominant-baseline: middle; }
+  .cL { fill: #6b7584; font-size: 12px; text-anchor: middle; dominant-baseline: middle; }
+  #needle { transition: transform .6s ease; transform-origin: 50px 50px; }
+  .cDir { font-size: 3vmin; font-weight: bold; color: #4fc3ff; margin-top: .6vmin; }
+  .cAlt { white-space: nowrap; font-size: 2.4vmin; color: var(--muted); margin-top: .3vmin; }
+  .cAlt b { color: #e8edf3; font-size: 2.9vmin; }
+
+
+  /* saved points */
+  .marks button { font-size: 3vmin; }
+  #bumpBtn { background: #4a3a12; color: #ffd36b; }
+  #camBtn { background: #12304a; color: #7fd0ff; }
+  #poiBar { position: fixed; top: 0; left: 0; right: 0; display: none; z-index: 50; text-align: center; padding: 2vmin; font-size: 5vmin; white-space: nowrap; overflow: hidden; font-weight: bold; color: #111; background: #ffcc00; box-shadow: 0 1vmin 3vmin rgba(0,0,0,.6); }
+  #poiBar.cam { background: #4fc3ff; }
+  #poiBar.show { display: block; }
+  #poiBar.danger { background: #ff2d2d; color: #fff; animation: flashBg .6s infinite; }
+  @keyframes flashBg { 0%,100% { background: #ff2d2d; } 50% { background: #8a0000; } }
+  #camPick { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.75); display: none; z-index: 60; align-items: center; justify-content: center; }
+  #camPick.show { display: flex; }
+  .cpBox { background: #1a212b; border-radius: 3vmin; padding: 4vmin; width: 80vmin; text-align: center; }
+  .cpT { font-size: 4.5vmin; font-weight: bold; margin-bottom: 3vmin; }
+  .cpBtns { display: flex; flex-wrap: wrap; justify-content: center; }
+  .cpBtns button { width: 22vmin; height: 11vmin; font-size: 5vmin; font-weight: bold; margin: 1vmin; background: #12304a; color: #7fd0ff; }
+  #cpCancel { margin-top: 2.5vmin; width: 40vmin; height: 8vmin; font-size: 3.3vmin; }
+
+  .dateBox { text-align: center; padding-bottom: 1.5vmin; border-bottom: 1px solid #252e3a; }
+  .dDay { font-size: 4.2vmin; font-weight: bold; color: #e8edf3; }
+  .dDates { font-size: 3.1vmin; color: #9fb0c4; margin-top: .5vmin; white-space: nowrap; }
+  .dSep { color: #3a4452; margin: 0 1.5vmin; }
+
   /* gauge */
   .gaugeBox { flex: 1.5; display: flex; align-items: center; justify-content: center; min-height: 0; position: relative; }
   svg.g { overflow: visible; display: block; }
@@ -91,6 +126,22 @@
 
 <div class="wrap">
   <div class="gaugeBox">
+    <div class="compass">
+      <svg viewBox="0 0 100 100">
+        <circle class="cRing" cx="50" cy="50" r="46"/>
+        <text class="cN" x="50" y="13">ش</text>
+        <text class="cL" x="88" y="51">ق</text>
+        <text class="cL" x="50" y="88">ج</text>
+        <text class="cL" x="12" y="51">غ</text>
+        <g id="needle">
+          <polygon points="50,20 57,50 43,50" fill="#ff5252"/>
+          <polygon points="50,80 57,50 43,50" fill="#8a94a3"/>
+          <circle cx="50" cy="50" r="4" fill="#e8edf3"/>
+        </g>
+      </svg>
+      <div class="cDir" id="cDir">—</div>
+      <div class="cAlt">الارتفاع <b id="cAlt">—</b> م</div>
+    </div>
     <svg class="g" viewBox="0 0 200 200">
       <g id="ticks"></g>
       <path id="track" class="track"/>
@@ -103,6 +154,10 @@
   </div>
 
   <div class="side">
+    <div class="dateBox">
+      <div class="dDay" id="dDay"></div>
+      <div class="dDates"><span id="dHijri"></span><span class="dSep">|</span><span id="dGreg"></span></div>
+    </div>
     <div class="lbl">الحد الأقصى</div>
     <div class="limitRow">
       <button class="pm" id="plus">+</button>
@@ -114,6 +169,11 @@
       <button id="soundBtn">🔊 صفّارة + كلام</button>
       <button id="resetBtn">↺ رحلة جديدة</button>
     </div>
+    <div class="row marks">
+      <button id="bumpBtn">🚧 حفظ مطب</button>
+      <button id="camBtn">📷 حفظ كاميرا</button>
+      <button id="undoBtn">↶ تراجع</button>
+    </div>
     <div class="row">
       <button id="testBtn">🔈 تجربة الصوت</button>
       <button id="fsBtn">⛶ ملء الشاشة</button>
@@ -122,11 +182,19 @@
 </div>
 
 <div id="toast"></div>
+<div id="poiBar"></div>
+<div id="camPick">
+  <div class="cpBox">
+    <div class="cpT">📷 كم حد سرعة الكاميرا؟</div>
+    <div class="cpBtns" id="cpBtns"></div>
+    <button id="cpCancel">إلغاء</button>
+  </div>
+</div>
 
 <script>
 (function () {
-  var MAXG = 200, STEP = 5, MIN = 10, MAX = 250, NEAR = 5;
-  var PRESETS = [60, 80, 100, 120, 140];
+  var MAXG = 200, STEP = 2, MIN = 10, MAX = 250, NEAR = 5;
+  var PRESETS = [60, 87, 97, 120, 140];
   var A0 = 135, SWEEP = 270, CX = 100, CY = 100, R = 82;
 
   var $ = function (id) { return document.getElementById(id); };
@@ -321,6 +389,139 @@
     return 2 * Rm * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
   }
 
+  /* ---------- saved bumps / cameras ---------- */
+  var pois = store.get('pois', []);
+  var poiState = {};   // index -> {d: last distance, done: alerted}
+  var NAMES = { bump: 'مطب', cam: 'كاميرا' };
+  var BUMP_LIM = 40, CAM_LIMS = [60, 80, 100, 120, 140];
+  var pendingCam = null, lastPoiAlarm = 0, lastPoiVoice = 0;
+  function poiLim(p) { return p.t === 'bump' ? BUMP_LIM : (p.lim || 0); }
+  function gpsReady() {
+    if (!last) { toast('انتظر إشارة GPS أولًا'); return false; }
+    if ((last.coords.accuracy || 999) > 50) { toast('إشارة GPS ضعيفة، حاول بعد قليل'); return false; }
+    return true;
+  }
+  function savePoi(type, la, lo, lim) {
+    var p = { t: type, la: la, lo: lo };
+    if (lim) p.lim = lim;
+    pois.push(p);
+    store.set('pois', pois);
+    poiState[pois.length - 1] = { d: 0, done: true }; // don't alert for the one we just passed
+    toast('تم حفظ ' + NAMES[type] + (lim ? ' ' + lim : '') + ' ✓ (المحفوظ: ' + pois.length + ')');
+  }
+  function poiAlert(p, d) {
+    var m = Math.max(50, Math.round(d / 50) * 50);
+    if (soundMode === 0) return;
+    beepOnce();
+    if (soundMode === 2 && state !== 'over') setTimeout(function () { say('انتبه، ' + NAMES[p.t] + ' بعد ' + m + ' متر'); }, 600);
+  }
+  function poiDanger(p) {
+    if (soundMode === 0) return;
+    var now = Date.now();
+    if (now - lastPoiAlarm < 1500) return;
+    lastPoiAlarm = now;
+    beepOnce();
+    if (soundMode === 2 && now - lastPoiVoice > 6000) {
+      lastPoiVoice = now;
+      var txt = p.t === 'cam' ? 'خفف السرعة، كاميرا حدها ' + p.lim : 'خفف السرعة، مطب أمامك';
+      setTimeout(function () { say(txt); }, 500);
+    }
+  }
+  function checkPois(c) {
+    var bar = $('poiBar'), best = null, bestD = 1e9;
+    for (var i = 0; i < pois.length; i++) {
+      var p = pois[i], d = dist({ latitude: p.la, longitude: p.lo }, c);
+      var st = poiState[i] || (poiState[i] = { d: d, done: false });
+      var approaching = d < st.d - 3;
+      if (d > 600) st.done = false;
+      if (d < 400 && approaching) {
+        if (!st.done) { st.done = true; if (!(poiLim(p) && shown > poiLim(p))) poiAlert(p, d); }
+        if (d < bestD) { bestD = d; best = p; }
+      }
+      st.d = d;
+    }
+    if (best) {
+      var lim = poiLim(best), fast = lim && shown > lim;
+      var txt = (best.t === 'cam' ? '📷 ' : '🚧 ') + NAMES[best.t] + (best.t === 'cam' && lim ? ' ' + lim : '') + ' بعد ' + Math.round(bestD) + ' م';
+      if (fast) txt = '⚠️ خفف السرعة! ' + txt;
+      bar.textContent = txt;
+      bar.className = 'show' + (fast ? ' danger' : best.t === 'cam' ? ' cam' : '');
+      if (fast) poiDanger(best);
+    } else bar.className = '';
+  }
+  $('bumpBtn').onclick = function () { if (gpsReady()) savePoi('bump', last.coords.latitude, last.coords.longitude); };
+  (function () {
+    var box = $('cpBtns');
+    for (var i = 0; i < CAM_LIMS.length; i++) (function (v) {
+      var b = document.createElement('button'); b.textContent = v;
+      b.onclick = function () {
+        $('camPick').className = '';
+        if (pendingCam) savePoi('cam', pendingCam.la, pendingCam.lo, v);
+        pendingCam = null;
+      };
+      box.appendChild(b);
+    })(CAM_LIMS[i]);
+  })();
+  $('camBtn').onclick = function () {
+    if (!gpsReady()) return;
+    pendingCam = { la: last.coords.latitude, lo: last.coords.longitude }; // position at the moment of pressing
+    $('camPick').className = 'show';
+  };
+  $('cpCancel').onclick = function () { pendingCam = null; $('camPick').className = ''; };
+  $('undoBtn').onclick = function () {
+    if (!pois.length) { toast('لا توجد نقاط محفوظة'); return; }
+    var p = pois.pop(); store.set('pois', pois); delete poiState[pois.length];
+    toast('تم حذف آخر ' + NAMES[p.t] + ' (المحفوظ: ' + pois.length + ')');
+  };
+
+  /* ---------- day & date ---------- */
+  var DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+  var GMON = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  function drawDate() {
+    var d = new Date();
+    $('dDay').textContent = DAYS[d.getDay()];
+    $('dGreg').textContent = d.getDate() + ' ' + GMON[d.getMonth()] + ' ' + d.getFullYear() + 'م';
+    var h = '';
+    try {
+      h = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }).format(d);
+      h = h.replace(/\s*هـ\s*$/, '') + 'هـ';
+    } catch (e) { h = ''; }
+    $('dHijri').textContent = h;
+    $('dHijri').nextSibling.style.display = h ? '' : 'none';
+  }
+  drawDate();
+  setInterval(drawDate, 60000);
+
+  /* ---------- compass ---------- */
+  var DIRS = ['شمال', 'شمال شرق', 'شرق', 'جنوب شرق', 'جنوب', 'جنوب غرب', 'غرب', 'شمال غرب'];
+  var lastHead = null, altSm = null;
+  function bearing(a, b) {
+    var k = Math.PI / 180, y = Math.sin((b.longitude - a.longitude) * k) * Math.cos(b.latitude * k);
+    var x = Math.cos(a.latitude * k) * Math.sin(b.latitude * k) - Math.sin(a.latitude * k) * Math.cos(b.latitude * k) * Math.cos((b.longitude - a.longitude) * k);
+    return (Math.atan2(y, x) / k + 360) % 360;
+  }
+  function drawCompass(c, prev, kmh) {
+    var h = null;
+    if (kmh !== null && kmh >= 5) {
+      if (c.heading !== null && c.heading !== undefined && !isNaN(c.heading)) h = c.heading;
+      else if (prev) h = bearing(prev, c);
+    }
+    if (h !== null) {
+      // rotate the shortest way
+      if (lastHead !== null) { var d = ((h - lastHead) % 360 + 540) % 360 - 180; h = lastHead + d; }
+      lastHead = h;
+      var n = $('needle');
+      n.style.transform = 'rotate(' + h + 'deg)';
+      n.style.webkitTransform = 'rotate(' + h + 'deg)';
+      var deg = Math.round((h % 360 + 360) % 360);
+      $('cDir').textContent = DIRS[Math.round(deg / 45) % 8] + ' ' + deg + '°';
+    }
+    if (c.altitude !== null && c.altitude !== undefined && !isNaN(c.altitude)) {
+      altSm = altSm === null ? c.altitude : altSm * 0.8 + c.altitude * 0.2;
+      $('cAlt').textContent = Math.round(altSm);
+    }
+  }
+
   /* ---------- GPS ---------- */
   function onPos(p) {
     var c = p.coords, kmh = null, acc = c.accuracy || 999;
@@ -342,7 +543,9 @@
       if (seg < 300) trip.dist += seg;
       trip.secs += dt;
     }
+    drawCompass(c, last ? last.coords : null, kmh);
     last = p;
+    if (acc <= 50) checkPois(c);
 
     var now = Date.now();
     drawStats();
