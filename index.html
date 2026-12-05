@@ -58,6 +58,7 @@
   .row button { flex: 1; height: 8.5vmin; font-size: 3.3vmin; }
   #soundBtn.muted { background: #8b1d1d; }
   #fsBtn { background: #1565c0; }
+  #testBtn { background: #2e7d32; }
 
   /* overlay */
   #overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(5,7,10,.96); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 10; text-align: center; padding: 4vmin; }
@@ -114,6 +115,7 @@
       <button id="resetBtn">↺ رحلة جديدة</button>
     </div>
     <div class="row">
+      <button id="testBtn">🔈 تجربة الصوت</button>
       <button id="fsBtn">⛶ ملء الشاشة</button>
     </div>
   </div>
@@ -233,7 +235,11 @@
   }
 
   function beepOnce() {
-    if (!audioCtx || soundMode === 0) return;
+    if (soundMode === 0) return;
+    if (window.AndroidTTS && window.AndroidTTS.beep) {
+      try { window.AndroidTTS.beep(); return; } catch (e) {}
+    }
+    if (!audioCtx) return;
     var t = audioCtx.currentTime;
     for (var i = 0; i < 2; i++) {
       var o = audioCtx.createOscillator(), g = audioCtx.createGain();
@@ -392,7 +398,14 @@
     $('overlay').style.display = 'none';
   };
 
-  if (window.AndroidTTS) $('fsBtn').parentNode.style.display = 'none';
+  if (window.AndroidTTS) $('fsBtn').style.display = 'none';
+  $('testBtn').onclick = function () {
+    var keep = soundMode;
+    if (soundMode === 0) soundMode = 1;
+    beepOnce();
+    if (soundMode === 2) setTimeout(function () { say('انتبه، تجاوزت السرعة'); }, 700);
+    soundMode = keep;
+  };
 
   function sizeGauge() {
     var box = document.querySelector('.gaugeBox'), svg = document.querySelector('svg.g');
